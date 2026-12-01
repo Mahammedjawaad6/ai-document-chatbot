@@ -17,21 +17,9 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: FRONTEND_URL
-        value: https://ai-document-chatbot.onrender.com
+        value: https://mahammedjawaad6.github.io
       - key: STORAGE_DIR
         value: /app/storage
-
-  - type: web
-    name: ai-document-chatbot
-    runtime: docker
-    plan: free
-    dockerfilePath: ./frontend/Dockerfile
-    dockerContext: ./frontend
-    healthCheckPath: /
-    autoDeploy: false
-    envVars:
-      - key: API_SERVER_URL
-        value: https://ai-document-chatbot-api.onrender.com
 
 databases:
   - name: ai-document-chatbot-db

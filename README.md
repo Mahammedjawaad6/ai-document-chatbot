@@ -2,19 +2,19 @@
 
 A full-stack, source-grounded AI document assistant with document ingestion, OCR, embeddings, hybrid retrieval, citations, chat history, authentication, and an enterprise-style Next.js interface.
 
-## GitHub CI/CD and Render
+## GitHub Pages, CI/CD, and Render
 
-The GitHub Actions workflow runs backend integration tests against PostgreSQL, frontend lint/build, Docker Compose validation, and image builds on pull requests and pushes. A successful push to `main` publishes backend/frontend images to GitHub Container Registry (GHCR). If a `RENDER_DEPLOY_HOOK` repository secret is configured, the workflow triggers the Render deployment only after verification and image publication succeed.
+GitHub Pages hosts the static Next.js frontend at `https://mahammedjawaad6.github.io/ai-document-chatbot/`. GitHub Actions exports the frontend with the correct project base path and publishes it after a successful push to `main`. The same workflow runs backend integration tests against PostgreSQL, frontend lint/build, Docker Compose validation, and image builds. A successful `main` push publishes the backend image to GitHub Container Registry (GHCR). If a `RENDER_DEPLOY_HOOK` repository secret is configured, the workflow triggers the Render API deployment only after verification succeeds.
 
-To connect deployment:
+GitHub Pages cannot host the FastAPI API or SQL database. The API and PostgreSQL are configured as separate Render services through the Blueprint:
 
-1. Create a public GitHub repository named `ai-document-chatbot` and push this project to its `main` branch.
-2. In Render, create a Blueprint from that repository and apply `render.yaml`.
-3. Configure the `OPENAI_API_KEY` environment variable in the Render API service if hosted LLM answers are required.
-4. Add the API service's deploy hook in the GitHub repository as the Actions secret `RENDER_DEPLOY_HOOK`.
-5. In GitHub Actions settings, allow workflows to write packages so CI can publish public GHCR images. Set package visibility to public if direct pulls are required.
+1. In GitHub repository settings, set Pages source to **GitHub Actions**.
+2. In Render, create a Blueprint from this repository and apply `render.yaml`.
+3. Configure `OPENAI_API_KEY` in the Render API service if hosted LLM answers are required.
+4. Add the Render API deploy-hook URL in GitHub repository Actions secrets as `RENDER_DEPLOY_HOOK`.
+5. In GitHub Actions settings, allow workflows to write packages so CI can publish the backend image. Set that package public if direct pulls are needed.
 
-The checked-in Render blueprint selects free plans for initial smoke deployment. Free instances can sleep and have resource/data-retention limitations; the API currently stores uploaded source files on the container filesystem. Use durable object storage or a persistent disk and a persistent managed PostgreSQL plan before relying on this for production documents. GitHub Actions validates the app against a disposable PostgreSQL service; GitHub itself is not a persistent host for the running API or database. Render free PostgreSQL availability and retention can change; verify current plan terms before provisioning.
+The checked-in Render blueprint selects free plans for initial smoke deployment. Free instances can sleep and have resource/data-retention limitations; the API currently stores uploaded source files on the container filesystem. Use durable object storage or a persistent disk and a persistent managed PostgreSQL plan before relying on this for production documents. GitHub Actions validates the app against a disposable PostgreSQL service; GitHub Pages hosts only the frontend. Render free PostgreSQL availability and retention can change; verify current plan terms before provisioning.
 
 Never commit `.env`, API keys, access tokens, or database passwords. Configure production credentials in Render's environment settings and GitHub Actions secrets only.
 

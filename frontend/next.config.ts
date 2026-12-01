@@ -1,9 +1,17 @@
 import type { NextConfig } from "next";
 
+const isGitHubPages = process.env.GITHUB_PAGES === "true";
+
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  ...(isGitHubPages
+    ? {
+        output: "export" as const,
+        basePath: "/ai-document-chatbot",
+        assetPrefix: "/ai-document-chatbot/",
+      }
+    : {}),
+  cacheComponents: !isGitHubPages,
+  partialPrefetching: !isGitHubPages,
   turbopack: {
     rules: {
       "*.css": {

@@ -1,0 +1,4 @@
+DocuMind smoke test document.
+
+The project revenue target for 2026 is $1.2 million.
+The recommended launch region is Europe.

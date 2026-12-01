@@ -1,0 +1,40 @@
+services:
+  - type: web
+    name: ai-document-chatbot-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ai-document-chatbot-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: FRONTEND_URL
+        value: https://ai-document-chatbot.onrender.com
+      - key: STORAGE_DIR
+        value: /app/storage
+
+  - type: web
+    name: ai-document-chatbot
+    runtime: docker
+    plan: free
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    healthCheckPath: /
+    autoDeploy: false
+    envVars:
+      - key: API_SERVER_URL
+        value: https://ai-document-chatbot-api.onrender.com
+
+databases:
+  - name: ai-document-chatbot-db
+    databaseName: chatbot
+    user: chatbot
+    plan: free

@@ -1,0 +1,8 @@
+[
+  {
+    "question": "What is the document about?",
+    "answer": "The answer must be grounded in an uploaded document.",
+    "source": "verified-document.pdf",
+    "page": 1
+  }
+]

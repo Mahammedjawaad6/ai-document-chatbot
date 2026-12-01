@@ -100,6 +100,8 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
+    env:
+      IMAGE_NAME: ghcr.io/mahammedjawaad6/ai-document-chatbot-backend
     steps:
       - uses: actions/checkout@v4
 
@@ -116,8 +118,8 @@ jobs:
           context: ./backend
           push: true
           tags: |
-            ghcr.io/${{ github.repository }}-backend:latest
-            ghcr.io/${{ github.repository }}-backend:${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
 
   deploy-render:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -1,32 +1,35 @@
 # AI Document Chatbot
 
-A full-stack, source-grounded AI document assistant with document ingestion, OCR, embeddings, hybrid retrieval, citations, chat history, authentication, and an enterprise-style Next.js interface.
+A full-stack, source-grounded AI document assistant with document ingestion, OCR, BM25 natural-language retrieval, citations, chat history, authentication, and an enterprise-style Next.js interface.
 
 ## GitHub Pages, CI/CD, and Render
 
-GitHub Pages hosts the static Next.js frontend at `https://mahammedjawaad6.github.io/ai-document-chatbot/`. GitHub Actions exports the frontend with the correct project base path and publishes it after a successful push to `main`. The same workflow runs backend integration tests against PostgreSQL, frontend lint/build, Docker Compose validation, and image builds. A successful `main` push publishes the backend image to GitHub Container Registry (GHCR). If a `RENDER_DEPLOY_HOOK` repository secret is configured, the workflow triggers the Render API deployment only after verification succeeds.
+GitHub Pages hosts the static Next.js frontend at `https://mahammedjawaad6.github.io/ai-document-chatbot/`. GitHub Actions exports the frontend with the correct project base path and publishes it after a successful push to `main`. The same workflow runs backend tests, frontend lint/build, Docker Compose validation, and image builds. A successful `main` push publishes the backend image to GitHub Container Registry (GHCR). If a `RENDER_DEPLOY_HOOK` repository secret is configured, the workflow triggers the Render API deployment only after verification succeeds.
 
-GitHub Pages cannot host the FastAPI API or SQL database. The API and PostgreSQL are configured as separate Render services through the Blueprint:
+GitHub Pages hosts only the static frontend. The FastAPI API is configured as a Render service, while Supabase provides authentication, PostgreSQL, and private document storage:
 
 1. In GitHub repository settings, set Pages source to **GitHub Actions**.
-2. In Render, create a Blueprint from this repository and apply `render.yaml`.
-3. Configure `OPENAI_API_KEY` in the Render API service if hosted LLM answers are required.
-4. Add the Render API deploy-hook URL in GitHub repository Actions secrets as `RENDER_DEPLOY_HOOK`.
-5. In GitHub Actions settings, allow workflows to write packages so CI can publish the backend image. Set that package public if direct pulls are needed.
+2. Run [`infrastructure/database/supabase_schema.sql`](./infrastructure/database/supabase_schema.sql) in the Supabase SQL Editor once.
+3. In Render, create a Blueprint from this repository and apply `render.yaml`.
+4. Configure `OLLAMA_BASE_URL` and `OLLAMA_CHAT_MODEL` in the API service. The Ollama server must be reachable from Render; for local Docker Compose, Ollama is started automatically.
+5. Add the Render API deploy-hook URL in GitHub repository Actions secrets as `RENDER_DEPLOY_HOOK`.
+6. In GitHub Actions settings, allow workflows to write packages so CI can publish the backend image. Set that package public if direct pulls are needed.
 
-The checked-in Render blueprint selects free plans for initial smoke deployment. Free instances can sleep and have resource/data-retention limitations; the API currently stores uploaded source files on the container filesystem. Use durable object storage or a persistent disk and a persistent managed PostgreSQL plan before relying on this for production documents. GitHub Actions validates the app against a disposable PostgreSQL service; GitHub Pages hosts only the frontend. Render free PostgreSQL availability and retention can change; verify current plan terms before provisioning.
+The checked-in Render blueprint selects a free plan for initial smoke deployment. Free instances can sleep; Supabase retains app data and uploaded source files independently of the API container.
 
-Never commit `.env`, API keys, access tokens, or database passwords. Configure production credentials in Render's environment settings and GitHub Actions secrets only.
+Supabase Auth stores and verifies account passwords. If email confirmation is enabled in Supabase Auth, new users must confirm their email before signing in. Row Level Security restricts profiles, documents, chunks, conversations, messages, citations, feedback, and Storage objects to the signed-in owner. The backend uses the publishable key and each user's Supabase access token; it does not need a Supabase secret/service-role key or database password. Never commit `.env`, secret keys, access tokens, or database passwords. Rotate the secret key that was previously shared in chat; it is not used by this application.
 
 ## Quick Start
 
-1. Copy `.env.example` to `.env` and set `SECRET_KEY`.
-2. Optionally set `OPENAI_API_KEY`; without it, the backend uses a local deterministic embedding and extractive context answer.
-3. Start all services:
+1. Copy `.env.example` to `.env`. The Supabase URL and publishable key are public configuration; use the matching values for your project.
+2. Run `infrastructure/database/supabase_schema.sql` in the Supabase SQL Editor if the schema has not been installed.
+3. Start the frontend, API, and local Ollama models:
 
 ```powershell
 docker compose up --build
 ```
+
+The first start downloads the configured chat model. Document retrieval uses BM25 term-frequency/inverse-document-frequency ranking and does not download or store vector embeddings. If running the backend outside Docker, set `OLLAMA_BASE_URL=http://localhost:11434/v1` and make sure the configured chat model is installed in Ollama.
 
 4. Open `http://localhost:3000`.
 5. Backend API docs are available at `http://localhost:8000/docs`.
@@ -72,16 +75,34 @@ npm.cmd run lint
 npm.cmd run build
 ```
 
-Database migrations:
+Supabase schema:
 
-```powershell
-cd backend
-alembic upgrade head
-alembic revision --autogenerate -m "describe change"
-```
+Run `infrastructure/database/supabase_schema.sql` in the SQL Editor for the Supabase project. It creates the application tables, owner-scoped RLS policies, and a private `documents` Storage bucket.
 
 Docker:
 
 ```powershell
 docker compose up --build
 ```
+
+## Docker Hub deployment to a VPS
+
+The Compose file builds and tags the application images as `mahammedjawaad6/aichatbot:backend` and `mahammedjawaad6/aichatbot:frontend`.
+
+1. Keep `NEXT_PUBLIC_API_URL` empty when using this Compose stack. The frontend proxies `/api` requests to the backend over the private Compose network. Set it to an absolute API URL only when hosting the frontend separately.
+2. Authenticate to Docker Hub using the Docker CLI's secure login flow.
+3. Build and publish the images:
+
+```powershell
+docker compose build backend frontend
+docker compose push backend frontend
+```
+
+On the VPS, provide the Compose file and a configured `.env`, then pull and start the services. The Supabase schema must already be installed:
+
+```powershell
+docker compose pull backend frontend
+docker compose up -d --no-build
+```
+
+The VPS must have Docker Compose installed. Publish the frontend on port 3000 behind HTTPS; the backend is available to the frontend over the private Compose network, with its host port bound to localhost for local API docs. PostgreSQL and document storage are managed by Supabase.

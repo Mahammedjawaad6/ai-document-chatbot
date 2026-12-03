@@ -1,43 +1,44 @@
-services:
-  postgres:
-    image: pgvector/pgvector:pg16
-    environment:
-      POSTGRES_DB: chatbot
-      POSTGRES_USER: chatbot
-      POSTGRES_PASSWORD: chatbot
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-      - ./infrastructure/database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U chatbot -d chatbot"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
+name: aichatbot
 
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
+services:
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  ollama-models:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c"]
+    command: "ollama pull $${OLLAMA_CHAT_MODEL:-qwen2.5:3b}"
+    env_file:
+      - .env
+    restart: "no"
 
   backend:
+    image: mahammedjawaad6/aichatbot:backend
     build:
       context: ./backend
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://chatbot:chatbot@postgres:5432/chatbot
-      REDIS_URL: redis://redis:6379/0
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:3b}
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_started
+      ollama-models:
+        condition: service_completed_successfully
     ports:
-      - "8000:8000"
-    volumes:
-      - backend_storage:/app/storage
+      - "127.0.0.1:8000:8000"
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')\""]
@@ -46,12 +47,12 @@ services:
       retries: 12
 
   frontend:
+    image: mahammedjawaad6/aichatbot:frontend
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
-    environment:
-      API_SERVER_URL: http://backend:8000
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-}
+        API_SERVER_URL: http://backend:8000
     depends_on:
       - backend
     ports:
@@ -59,5 +60,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  postgres_data:
-  backend_storage:
+  ollama_data:

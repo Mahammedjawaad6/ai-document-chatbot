@@ -10,7 +10,7 @@
 
 ## Phase 2: Database and Authentication
 
-- Configure PostgreSQL, pgvector, migrations, and Redis.
+- Configure PostgreSQL, migrations, and Redis.
 - Implement SQLAlchemy models and migrations.
 - Implement registration, login, refresh, and current-user endpoints.
 - Add password hashing, JWT handling, roles, and authorization dependencies.
@@ -25,8 +25,7 @@
 
 ## Phase 4: Embeddings and Vector Retrieval
 
-- Implement provider-based embeddings.
-- Add pgvector persistence and full-text search.
+- Implement BM25 ranking over extracted document chunks.
 - Implement hybrid retrieval, filtering, reranking, and context assembly.
 - Add source metadata and permission checks.
 

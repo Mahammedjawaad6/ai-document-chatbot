@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const isGitHubPages = process.env.GITHUB_PAGES === "true";
+const apiServerUrl = process.env.API_SERVER_URL || "http://localhost:8000";
 
 const nextConfig: NextConfig = {
   ...(isGitHubPages
@@ -9,7 +10,17 @@ const nextConfig: NextConfig = {
         basePath: "/ai-document-chatbot",
         assetPrefix: "/ai-document-chatbot/",
       }
-    : {}),
+    : {
+        async rewrites() {
+          return [
+            {
+              source: "/api/:path*",
+              destination: `${apiServerUrl}/api/:path*`,
+            },
+          ];
+        },
+      }
+  ),
   cacheComponents: !isGitHubPages,
   partialPrefetching: !isGitHubPages,
   turbopack: {

@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.core.config import get_settings
-from app.core.database import init_db
+from app.core.supabase import SupabaseError, supabase_http_exception
 from app.api.auth import router as auth_router
 from app.api.documents import router as documents_router
 from app.api.chat import router as chat_router
@@ -18,7 +18,6 @@ logger = logging.getLogger("ai_document_chatbot")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await init_db()
     yield
 
 
@@ -52,6 +51,17 @@ async def safe_exception_handler(request: Request, exc: Exception):
     return JSONResponse(
         status_code=500,
         content={"detail": "An internal server error occurred", "request_id": request.headers.get("X-Request-ID")},
+    )
+
+
+@app.exception_handler(SupabaseError)
+async def supabase_exception_handler(request: Request, exc: SupabaseError):
+    error = supabase_http_exception(exc)
+    if error.status_code >= 500:
+        logger.error("Supabase request failed: %s", exc.detail)
+    return JSONResponse(
+        status_code=error.status_code,
+        content={"detail": error.detail, "request_id": request.headers.get("X-Request-ID")},
     )
 
 

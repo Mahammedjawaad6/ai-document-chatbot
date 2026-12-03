@@ -1,10 +1,17 @@
 from functools import lru_cache
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import field_validator
 
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+PROJECT_DIR = BACKEND_DIR.parent
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=(BACKEND_DIR / ".env", PROJECT_DIR / ".env"),
+        extra="ignore",
+    )
 
     app_name: str = "AI Document Chatbot"
     app_env: str = "development"
@@ -14,10 +21,12 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./chatbot.db"
     redis_url: str = "redis://localhost:6379/0"
     frontend_url: str = "http://localhost:3000"
-    openai_api_key: str = ""
-    openai_chat_model: str = "gpt-4o-mini"
-    openai_embedding_model: str = "text-embedding-3-small"
-    embedding_dimensions: int = 1536
+    supabase_url: str = "https://wchugcppgupuaauxacth.supabase.co"
+    supabase_publishable_key: str = "sb_publishable_5vnSVBcG0f0PItGPSylSyg_FgVnXt8L"
+    supabase_jwks_url: str = "https://wchugcppgupuaauxacth.supabase.co/auth/v1/.well-known/jwks.json"
+    supabase_storage_bucket: str = "documents"
+    ollama_base_url: str = "http://localhost:11434/v1"
+    ollama_chat_model: str = "qwen2.5:3b"
     max_upload_mb: int = 25
     chunk_size: int = 900
     chunk_overlap: int = 150

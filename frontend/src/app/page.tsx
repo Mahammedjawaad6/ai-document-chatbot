@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot,
   ChevronDown,
@@ -48,10 +48,11 @@ type ChatMessage = {
   citations?: Citation[];
 };
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "";
 
 export default function Home() {
   const [token, setToken] = useState("");
+  const [refreshToken, setRefreshToken] = useState("");
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -68,19 +69,59 @@ export default function Home() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [documentError, setDocumentError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem("chatbot_token");
+    const savedRefreshToken = localStorage.getItem("chatbot_refresh_token");
     if (saved) setToken(saved);
+    if (savedRefreshToken) setRefreshToken(savedRefreshToken);
   }, []);
+
+  const apiFetch = useCallback(async (url: string, options: RequestInit = {}) => {
+    const headers = new Headers(options.headers);
+    const currentToken = token || localStorage.getItem("chatbot_token") || "";
+    if (currentToken) headers.set("Authorization", `Bearer ${currentToken}`);
+    let response = await fetch(url, { ...options, headers });
+    if (response.status !== 401) return response;
+
+    const currentRefreshToken = refreshToken || localStorage.getItem("chatbot_refresh_token");
+    if (!currentRefreshToken) return response;
+    const refreshed = await fetch(`${API_URL}/api/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: currentRefreshToken }),
+    });
+    if (!refreshed.ok) {
+      localStorage.removeItem("chatbot_token");
+      localStorage.removeItem("chatbot_refresh_token");
+      setToken("");
+      setRefreshToken("");
+      return response;
+    }
+
+    const session = await refreshed.json();
+    localStorage.setItem("chatbot_token", session.access_token);
+    localStorage.setItem("chatbot_refresh_token", session.refresh_token);
+    setToken(session.access_token);
+    setRefreshToken(session.refresh_token);
+    headers.set("Authorization", `Bearer ${session.access_token}`);
+    response = await fetch(url, { ...options, headers });
+    return response;
+  }, [token, refreshToken]);
 
   useEffect(() => {
     if (!token) return;
-    fetch(`${API_URL}/api/documents`, {
-      headers: { Authorization: `Bearer ${token}` },
-    }).then((response) => response.ok ? response.json() : []).then(setDocuments);
-  }, [token]);
+    apiFetch(`${API_URL}/api/documents`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load documents");
+        setDocuments(await response.json());
+      })
+      .catch((error: unknown) => {
+        setDocumentError(error instanceof Error ? error.message : "Could not load documents");
+      });
+  }, [token, apiFetch]);
 
   async function authenticate() {
     setAuthError("");
@@ -93,35 +134,45 @@ export default function Home() {
           : { email, password, full_name: fullName }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || "Authentication failed");
+      if (!response.ok || !data.access_token) throw new Error(data.detail || "Authentication failed");
       localStorage.setItem("chatbot_token", data.access_token);
+      localStorage.setItem("chatbot_refresh_token", data.refresh_token);
       setToken(data.access_token);
+      setRefreshToken(data.refresh_token);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Authentication failed");
     }
   }
 
   async function loadDocuments() {
-    const response = await fetch(`${API_URL}/api/documents`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (response.ok) setDocuments(await response.json());
+    const response = await apiFetch(`${API_URL}/api/documents`);
+    if (!response.ok) throw new Error("Could not load documents");
+    setDocuments(await response.json());
   }
 
   async function uploadFiles(files: FileList | null) {
     if (!files?.length) return;
     setUploading(true);
-    for (const file of Array.from(files)) {
-      const form = new FormData();
-      form.append("file", file);
-      await fetch(`${API_URL}/api/documents/upload`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        body: form,
-      });
+    setDocumentError("");
+    try {
+      for (const file of Array.from(files)) {
+        const form = new FormData();
+        form.append("file", file);
+        const response = await apiFetch(`${API_URL}/api/documents/upload`, {
+          method: "POST",
+          body: form,
+        });
+        if (!response.ok) {
+          const error = await response.json();
+          throw new Error(error.detail || `Could not upload ${file.name}`);
+        }
+      }
+      await loadDocuments();
+    } catch (error) {
+      setDocumentError(error instanceof Error ? error.message : "Document upload failed");
+    } finally {
+      setUploading(false);
     }
-    setUploading(false);
-    await loadDocuments();
   }
 
   async function sendMessage() {
@@ -131,11 +182,10 @@ export default function Home() {
     setMessages((current) => [...current, { role: "user", content: text }]);
     setLoading(true);
     try {
-      const response = await fetch(`${API_URL}/api/chat/stream`, {
+      const response = await apiFetch(`${API_URL}/api/chat/stream`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           message: text,
@@ -144,7 +194,8 @@ export default function Home() {
         }),
       });
       if (!response.ok || !response.body) {
-        throw new Error("Could not start a streaming answer");
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.detail || "Could not start a streaming answer");
       }
       setMessages((current) => [
         ...current,
@@ -204,6 +255,20 @@ export default function Home() {
               }
               return updated;
             });
+          } else if (eventName === "error") {
+            setMessages((current) => {
+              const updated = [...current];
+              const last = updated.length - 1;
+              if (last >= 0) {
+                updated[last] = {
+                  ...updated[last],
+                  content: updated[last].content
+                    ? `${updated[last].content}\n\n${data.message}`
+                    : data.message,
+                };
+              }
+              return updated;
+            });
           }
         }
       }
@@ -221,11 +286,10 @@ export default function Home() {
     const visibleMessage = messages[messageIndex];
     if (!visibleMessage || visibleMessage.role !== "assistant") return;
     if (!visibleMessage.id) return;
-    await fetch(`${API_URL}/api/feedback`, {
+    await apiFetch(`${API_URL}/api/feedback`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
         message_id: visibleMessage.id,
@@ -234,9 +298,24 @@ export default function Home() {
     });
   }
 
-  function logout() {
-    localStorage.removeItem("chatbot_token");
-    setToken("");
+  async function logout() {
+    const currentToken = token || localStorage.getItem("chatbot_token") || "";
+    try {
+      if (currentToken) {
+        const response = await fetch(`${API_URL}/api/auth/logout`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${currentToken}` },
+        });
+        if (!response.ok) setAuthError("Signed out locally, but the server session could not be revoked.");
+      }
+    } catch {
+      setAuthError("Signed out locally, but the server session could not be revoked.");
+    } finally {
+      localStorage.removeItem("chatbot_token");
+      localStorage.removeItem("chatbot_refresh_token");
+      setToken("");
+      setRefreshToken("");
+    }
   }
 
   if (!token) {
@@ -396,6 +475,7 @@ export default function Home() {
                 <div><h2 className="text-xl font-bold">Document library</h2><p className="mt-1 text-sm text-slate-500">{documents.length} documents</p></div>
                 <button className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white" onClick={() => fileRef.current?.click()}><Plus size={17} /> Add document</button>
               </div>
+              {documentError && <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{documentError}</p>}
               <div onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); uploadFiles(event.dataTransfer.files); }} className="mb-6 rounded-2xl border-2 border-dashed border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900">
                 {uploading ? "Uploading and processing..." : "Drag and drop PDF, DOCX, TXT, CSV, XLSX or PPTX files"}
               </div>

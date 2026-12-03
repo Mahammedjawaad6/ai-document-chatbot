@@ -1,102 +1,157 @@
-import json
 import math
 import re
+from collections.abc import AsyncIterator
+from typing import Any
 from uuid import UUID
+
 from openai import AsyncOpenAI
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.config import get_settings
-from app.embeddings.provider import OpenAIEmbeddingProvider
-from app.models.entities import Document, DocumentChunk, DocumentStatus, User
+from app.core.security import AuthenticatedUser
+from app.core.supabase import supabase
 
 settings = get_settings()
 NOT_FOUND = "I could not find sufficient information in the uploaded documents to answer this question."
 
+STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "been", "being", "but", "by",
+    "can", "could", "did", "do", "does", "for", "from", "had", "has", "have",
+    "he", "her", "hers", "him", "his", "how", "i", "if", "in", "into", "is",
+    "it", "its", "may", "might", "more", "most", "must", "of", "on", "or",
+    "our", "ours", "she", "should", "so", "than", "that", "the", "their",
+    "theirs", "them", "there", "these", "they", "this", "those", "to", "was",
+    "were", "what", "when", "where", "which", "who", "why", "will", "with",
+    "would", "you", "your", "yours",
+}
 
-def cosine_similarity(left: list[float], right: list[float]) -> float:
-    if not left or not right:
-        return 0.0
-    size = min(len(left), len(right))
-    dot = sum(left[index] * right[index] for index in range(size))
-    left_norm = math.sqrt(sum(value * value for value in left[:size]))
-    right_norm = math.sqrt(sum(value * value for value in right[:size]))
-    if left_norm == 0 or right_norm == 0:
-        return 0.0
-    return dot / (left_norm * right_norm)
+
+def tokenize(text: str) -> list[str]:
+    return [
+        token
+        for token in re.findall(r"[^\W_]+", text.casefold(), flags=re.UNICODE)
+        if token not in STOP_WORDS
+    ]
+
+
+def bm25_scores(query: str, documents: list[str], k1: float = 1.5, b: float = 0.75) -> list[float]:
+    query_terms = tokenize(query)
+    document_terms = [tokenize(document) for document in documents]
+    if not query_terms or not document_terms:
+        return [0.0] * len(documents)
+
+    document_frequencies: dict[str, int] = {}
+    for terms in document_terms:
+        for term in set(terms):
+            document_frequencies[term] = document_frequencies.get(term, 0) + 1
+
+    average_length = sum(map(len, document_terms)) / len(document_terms)
+    scores: list[float] = []
+    for terms in document_terms:
+        frequencies: dict[str, int] = {}
+        for term in terms:
+            frequencies[term] = frequencies.get(term, 0) + 1
+
+        score = 0.0
+        for term in query_terms:
+            frequency = frequencies.get(term, 0)
+            if not frequency:
+                continue
+            document_frequency = document_frequencies[term]
+            inverse_document_frequency = math.log(
+                1 + (len(document_terms) - document_frequency + 0.5)
+                / (document_frequency + 0.5)
+            )
+            length_normalization = 1 - b + b * len(terms) / max(average_length, 1)
+            score += inverse_document_frequency * (
+                frequency * (k1 + 1) / (frequency + k1 * length_normalization)
+            )
+        scores.append(score)
+    return scores
 
 
 class RagEngine:
     def __init__(self) -> None:
-        self.embeddings = OpenAIEmbeddingProvider()
-        self.client = AsyncOpenAI(api_key=settings.openai_api_key) if settings.openai_api_key else None
+        self.client = AsyncOpenAI(
+            base_url=settings.ollama_base_url,
+            api_key="ollama",
+        )
 
     async def retrieve(
         self,
-        session: AsyncSession,
-        user: User,
+        user: AuthenticatedUser,
         query: str,
         document_ids: list[str] | None = None,
         top_k: int | None = None,
-    ) -> list[tuple[DocumentChunk, Document, float]]:
-        statement = (
-            select(DocumentChunk, Document)
-            .join(Document, DocumentChunk.document_id == Document.id)
-            .where(Document.owner_id == user.id, Document.status == DocumentStatus.READY)
-        )
+    ) -> list[tuple[dict[str, Any], dict[str, Any], float]]:
+        filters = {
+            "select": "id,name,status",
+            "owner_id": f"eq.{user.id}",
+            "status": "eq.ready",
+        }
         if document_ids:
-            statement = statement.where(Document.id.in_([UUID(document_id) for document_id in document_ids]))
-        chunks = (await session.execute(statement)).all()
-        query_embedding = await self.embeddings.embed(query)
-        query_terms = set(re.findall(r"[A-Za-z0-9]+", query.lower()))
-        ranked = []
-        for chunk, document in chunks:
-            semantic = 0.0
-            if chunk.embedding_json:
-                semantic = cosine_similarity(query_embedding, json.loads(chunk.embedding_json))
-            keywords = set(re.findall(r"[A-Za-z0-9]+", chunk.content.lower()))
-            lexical = len(query_terms.intersection(keywords)) / max(1, len(query_terms))
-            score = 0.75 * semantic + 0.25 * lexical
-            ranked.append((chunk, document, score))
+            filters["id"] = f"in.({','.join(str(UUID(item)) for item in document_ids)})"
+        documents = await supabase.select("documents", user.access_token, filters)
+        if not documents:
+            return []
+
+        by_id = {document["id"]: document for document in documents}
+        chunk_ids = ",".join(by_id)
+        chunks = await supabase.select(
+            "document_chunks",
+            user.access_token,
+            {
+                "select": "id,document_id,content,page_number",
+                "document_id": f"in.({chunk_ids})",
+            },
+        )
+        raw_scores = bm25_scores(query, [chunk["content"] for chunk in chunks])
+        maximum_score = max(raw_scores, default=0.0)
+        ranked: list[tuple[dict[str, Any], dict[str, Any], float]] = []
+        for chunk, raw_score in zip(chunks, raw_scores):
+            document = by_id.get(chunk["document_id"])
+            if document is None:
+                continue
+            normalized_score = raw_score / maximum_score if maximum_score else 0.0
+            ranked.append((chunk, document, normalized_score))
         ranked.sort(key=lambda item: item[2], reverse=True)
         return ranked[: top_k or settings.top_k]
 
     async def answer(
         self,
-        session: AsyncSession,
-        user: User,
+        user: AuthenticatedUser,
         query: str,
         document_ids: list[str] | None = None,
-    ) -> tuple[str, list[dict]]:
-        retrieved = await self.retrieve(session, user, query, document_ids)
+    ) -> tuple[str, list[dict[str, Any]]]:
+        citations, tokens = await self.stream_answer(user, query, document_ids)
+        answer = "".join([token async for token in tokens])
+        return answer or NOT_FOUND, citations
+
+    async def stream_answer(
+        self,
+        user: AuthenticatedUser,
+        query: str,
+        document_ids: list[str] | None = None,
+    ) -> tuple[list[dict[str, Any]], AsyncIterator[str]]:
+        retrieved = await self.retrieve(user, query, document_ids)
         useful = [item for item in retrieved if item[2] >= 0.05]
         if not useful:
-            return NOT_FOUND, []
+            return [], self._stream_text(NOT_FOUND)
 
         citations = [
             {
-                "document_id": str(document.id),
-                "document_name": document.name,
-                "chunk_id": str(chunk.id),
-                "page_number": chunk.page_number,
-                "excerpt": chunk.content[:500],
+                "document_id": str(document["id"]),
+                "document_name": document["name"],
+                "chunk_id": str(chunk["id"]),
+                "page_number": chunk.get("page_number"),
+                "excerpt": chunk["content"][:500],
                 "confidence": round(score, 4),
             }
             for chunk, document, score in useful
         ]
         context = "\n\n".join(
-            f"[{document.name}, page {chunk.page_number or 'unknown'}]\n{chunk.content}"
+            f"[{document['name']}, page {chunk.get('page_number') or 'unknown'}]\n{chunk['content']}"
             for chunk, document, _ in useful[:6]
         )
-        if self.client is None:
-            answer = (
-                "Based only on the uploaded documents:\n\n"
-                + "\n\n".join(
-                    f"• {chunk.content[:700].strip()}"
-                    for chunk, _, _ in useful[:3]
-                )
-            )
-            return answer, citations
-
         prompt = (
             "Answer only using the supplied document context. "
             "If the context is insufficient, respond exactly with: "
@@ -104,13 +159,28 @@ class RagEngine:
             "Never invent citations or facts. Cite document names and page numbers from the context.\n\n"
             f"CONTEXT:\n{context}\n\nQUESTION:\n{query}"
         )
-        response = await self.client.chat.completions.create(
-            model=settings.openai_chat_model,
-            messages=[
-                {"role": "system", "content": "You are a precise document-grounded assistant."},
-                {"role": "user", "content": prompt},
-            ],
-            temperature=0,
-        )
-        answer = response.choices[0].message.content or NOT_FOUND
-        return answer, citations
+        client = self.client
+
+        async def tokens() -> AsyncIterator[str]:
+            response = await client.chat.completions.create(
+                model=settings.ollama_chat_model,
+                messages=[
+                    {"role": "system", "content": "You are a precise document-grounded assistant."},
+                    {"role": "user", "content": prompt},
+                ],
+                temperature=0,
+                stream=True,
+            )
+            async for chunk in response:
+                if not chunk.choices:
+                    continue
+                content = chunk.choices[0].delta.content
+                if content:
+                    yield content
+
+        return citations, tokens()
+
+    @staticmethod
+    async def _stream_text(text: str) -> AsyncIterator[str]:
+        for match in re.finditer(r"\S+\s*", text):
+            yield match.group(0)

@@ -35,15 +35,12 @@
 - `page_number`
 - `section_title`
 - `token_count`
-- `embedding` vector(n)
-- `search_vector` TSVECTOR
 - `created_at`
 
 Indexes:
 
 - document foreign key and chunk index.
-- IVFFlat or HNSW vector index.
-- GIN full-text index.
+- Text chunks are ranked at query time with BM25; no vector or full-text extension is required.
 
 ### conversations
 
@@ -104,5 +101,5 @@ Indexes:
 
 - Enable foreign key constraints and cascading deletes for child records.
 - Never expose another user's document in a document or retrieval query.
-- Store embeddings with a fixed dimension matching the configured provider.
+- Store extracted text and page metadata needed for BM25 retrieval and citations.
 - Keep document status and processing jobs consistent using transactions and retries.

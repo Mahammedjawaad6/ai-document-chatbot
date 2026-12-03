@@ -10,19 +10,13 @@ services:
     envVars:
       - key: APP_ENV
         value: production
-      - key: DATABASE_URL
-        fromDatabase:
-          name: ai-document-chatbot-db
-          property: connectionString
-      - key: SECRET_KEY
-        generateValue: true
       - key: FRONTEND_URL
         value: https://mahammedjawaad6.github.io
-      - key: STORAGE_DIR
-        value: /app/storage
-
-databases:
-  - name: ai-document-chatbot-db
-    databaseName: chatbot
-    user: chatbot
-    plan: free
+      - key: SUPABASE_URL
+        value: https://wchugcppgupuaauxacth.supabase.co
+      - key: SUPABASE_PUBLISHABLE_KEY
+        value: sb_publishable_5vnSVBcG0f0PItGPSylSyg_FgVnXt8L
+      - key: SUPABASE_JWKS_URL
+        value: https://wchugcppgupuaauxacth.supabase.co/auth/v1/.well-known/jwks.json
+      - key: SUPABASE_STORAGE_BUCKET
+        value: documents

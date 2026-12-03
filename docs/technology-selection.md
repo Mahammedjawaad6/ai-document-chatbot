@@ -6,16 +6,15 @@
 | Styling | Tailwind CSS | Fast enterprise UI development and responsive design |
 | Icons | Lucide React | Consistent, accessible icon set |
 | Backend | Python 3.12+, FastAPI | Async APIs, OpenAPI generation, Pydantic integration |
-| ORM | SQLAlchemy 2.x (async) | Typed data access and migration support |
-| Database | PostgreSQL 16+ with pgvector | Relational metadata plus vector search |
-| Cache/jobs | Redis | Response caching and production job queue |
+| Authentication | Supabase Auth | Managed password storage, access tokens, and refresh tokens |
+| Database | Supabase PostgreSQL with PostgREST and RLS | Managed relational data with per-user row isolation |
+| File storage | Private Supabase Storage bucket | Owner-scoped document uploads |
+| Background processing | FastAPI BackgroundTasks (MVP) | Simple ingestion; move to a durable queue for production |
 | Document extraction | PyMuPDF, python-docx, openpyxl, python-pptx, pandas | Format-native extraction |
-| OCR | PaddleOCR with Tesseract fallback | Scanned document support |
-| Embeddings | OpenAI text-embedding-3-small initially | Stable managed embeddings |
-| LLM | OpenAI initially | Streaming and structured responses |
-| RAG | LangChain or direct modular implementation | Start with isolated retrieval interfaces |
-| Authentication | JWT + Argon2/bcrypt | Stateless API authentication with secure password hashing |
-| Storage | Local disk in development; S3/Azure Blob-ready abstraction | Portable document storage |
+| OCR | Tesseract through PyMuPDF rendering | Scanned PDF text extraction |
+| LLM | Ollama (`qwen2.5:3b` by default) | Locally hosted source-grounded generation with token streaming |
+| RAG | Direct modular implementation | Source-grounded retrieval without a framework dependency |
+| Retrieval | BM25 with stop-word filtering and length normalization | NLP-based term retrieval without vectors or an embedding service |
 | Testing | Pytest, Vitest, RAGAS | Backend, frontend, and RAG evaluation |
 | Deployment | Docker Compose, GitHub Actions | Reproducible local and CI/CD deployment |
 
@@ -23,6 +22,6 @@
 
 - Pin direct dependencies and generate lock files.
 - Verify Python package compatibility with Python 3.12 before implementation.
-- Use compatible SQLAlchemy, async PostgreSQL, pgvector, and Pydantic versions.
+- Keep Supabase publishable configuration separate from secret/service-role keys.
 - Keep provider SDK dependencies isolated behind service interfaces.
 - Use one package manager consistently in each application.

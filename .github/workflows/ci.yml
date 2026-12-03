@@ -18,35 +18,8 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_DB: chatbot
-          POSTGRES_USER: chatbot
-          POSTGRES_PASSWORD: chatbot
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U chatbot -d chatbot"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 15
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 10
     env:
-      DATABASE_URL: postgresql+asyncpg://chatbot:chatbot@localhost:5432/chatbot
-      REDIS_URL: redis://localhost:6379/0
-      SECRET_KEY: ci-only-secret-not-for-deployment
       FRONTEND_URL: http://localhost:3000
-      STORAGE_DIR: ./storage
     steps:
       - uses: actions/checkout@v4
 
@@ -60,11 +33,7 @@ jobs:
         run: python -m pip install -r requirements.txt
         working-directory: backend
 
-      - name: Apply database migrations
-        run: alembic upgrade head
-        working-directory: backend
-
-      - name: Run backend integration tests
+      - name: Run backend tests
         run: pytest -q
         working-directory: backend
         env:

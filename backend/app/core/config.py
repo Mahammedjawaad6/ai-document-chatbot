@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     supabase_storage_bucket: str = "documents"
     ollama_base_url: str = "http://localhost:11434/v1"
     ollama_chat_model: str = "qwen2.5:3b"
+    llm_api_key: str = "ollama"
     max_upload_mb: int = 25
     chunk_size: int = 900
     chunk_overlap: int = 150

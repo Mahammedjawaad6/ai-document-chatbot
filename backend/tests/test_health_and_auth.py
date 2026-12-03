@@ -98,6 +98,14 @@ class FakeSupabase:
         self.storage.pop(object_key, None)
 
 
+def test_rag_engine_uses_configured_llm_api_key(monkeypatch):
+    monkeypatch.setattr("app.rag.engine.settings.llm_api_key", "test-provider-key")
+
+    engine = RagEngine()
+
+    assert engine.client.api_key == "test-provider-key"
+
+
 @pytest.fixture
 def fake_supabase(monkeypatch):
     fake = FakeSupabase()

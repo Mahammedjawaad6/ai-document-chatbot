@@ -11,7 +11,7 @@ GitHub Pages hosts only the static frontend. The FastAPI API is configured as a 
 1. In repository **Settings > Pages**, set the source to **GitHub Actions**. If the workflow reports that no Pages site exists, either finish enabling Pages in this setting or add a fine-grained personal access token restricted to this repository with **Pages: write** as the `GH_PAGES_TOKEN` Actions secret. The token is only used to enable Pages when no site exists; never commit or share it.
 2. Run [`infrastructure/database/supabase_schema.sql`](./infrastructure/database/supabase_schema.sql) in the Supabase SQL Editor once.
 3. In Render, create a Blueprint from this repository and apply `render.yaml`.
-4. Configure `OLLAMA_BASE_URL` and `OLLAMA_CHAT_MODEL` in the API service. The Ollama server must be reachable from Render; for local Docker Compose, Ollama is started automatically.
+4. Configure `OLLAMA_BASE_URL`, `OLLAMA_CHAT_MODEL`, and `LLM_API_KEY` in the Render API service. Use the base URL and exact model name supplied by your OpenAI-compatible provider. Store the provider key only as the Render `LLM_API_KEY` environment secret; do not put it in GitHub variables, source files, or chat. Local Ollama can keep using `LLM_API_KEY=ollama`; Docker Compose starts Ollama automatically. Prompts and retrieved document excerpts are sent to the configured model provider, which may charge for usage.
 5. Add the API's Render URL as the `RENDER_SERVICE_URL` repository variable and the service's deploy-hook URL as the `RENDER_DEPLOY_HOOK` repository secret in GitHub Actions settings.
 6. In GitHub Actions settings, allow workflows to write packages so CI can publish the backend image. Set that package public if direct pulls are needed.
 

@@ -20,3 +20,9 @@ services:
         value: https://wchugcppgupuaauxacth.supabase.co/auth/v1/.well-known/jwks.json
       - key: SUPABASE_STORAGE_BUCKET
         value: documents
+      - key: OLLAMA_BASE_URL
+        sync: false
+      - key: OLLAMA_CHAT_MODEL
+        sync: false
+      - key: LLM_API_KEY
+        sync: false

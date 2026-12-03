@@ -73,7 +73,7 @@ class RagEngine:
     def __init__(self) -> None:
         self.client = AsyncOpenAI(
             base_url=settings.ollama_base_url,
-            api_key="ollama",
+            api_key=settings.llm_api_key,
         )
 
     async def retrieve(

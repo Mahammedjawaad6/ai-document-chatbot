@@ -95,23 +95,37 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: publish
     runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      RENDER_SERVICE_URL: ${{ vars.RENDER_SERVICE_URL || 'https://ai-document-chatbot-api.onrender.com' }}
     steps:
       - name: Trigger Render deployment after successful CI
-        env:
-          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
-          if [ -n "$RENDER_DEPLOY_HOOK" ]; then
-            curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK"
-          else
-            echo "Render deploy hook is not configured; images were published successfully."
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "::error::Set the RENDER_DEPLOY_HOOK repository secret to deploy the API on Render."
+            exit 1
           fi
+          curl --fail --silent --show-error --request POST "$RENDER_DEPLOY_HOOK"
+
+      - name: Wait for Render API health
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent "${RENDER_SERVICE_URL%/}/api/health" > /dev/null; then
+              echo "Render API is healthy."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Render API did not become healthy at ${RENDER_SERVICE_URL}/api/health."
+          exit 1
 
   build-pages:
     needs: verify
     runs-on: ubuntu-latest
     env:
       GITHUB_PAGES: "true"
-      NEXT_PUBLIC_API_URL: https://ai-document-chatbot-api.onrender.com
+      NEXT_PUBLIC_API_URL: ${{ vars.RENDER_SERVICE_URL || 'https://ai-document-chatbot-api.onrender.com' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

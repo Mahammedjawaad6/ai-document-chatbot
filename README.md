@@ -4,7 +4,7 @@ A full-stack, source-grounded AI document assistant with document ingestion, OCR
 
 ## GitHub Pages, CI/CD, and Render
 
-GitHub Pages hosts the static Next.js frontend at `https://mahammedjawaad6.github.io/ai-document-chatbot/`. GitHub Actions exports the frontend with the correct project base path and publishes it after a successful push to `main`. The same workflow runs backend tests, frontend lint/build, Docker Compose validation, and image builds. A successful `main` push publishes the backend image to GitHub Container Registry (GHCR). If a `RENDER_DEPLOY_HOOK` repository secret is configured, the workflow triggers the Render API deployment only after verification succeeds.
+GitHub Pages hosts the static Next.js frontend at `https://mahammedjawaad6.github.io/ai-document-chatbot/`. GitHub Actions exports the frontend with the correct project base path and publishes it after a successful push to `main`. The same workflow runs backend tests, frontend lint/build, Docker Compose validation, and image builds. A successful `main` push publishes the backend image to GitHub Container Registry (GHCR), triggers Render only after verification succeeds, and waits for the API health check. The Render hook and a healthy backend are required for the deployment job to pass.
 
 GitHub Pages hosts only the static frontend. The FastAPI API is configured as a Render service, while Supabase provides authentication, PostgreSQL, and private document storage:
 
@@ -12,7 +12,7 @@ GitHub Pages hosts only the static frontend. The FastAPI API is configured as a 
 2. Run [`infrastructure/database/supabase_schema.sql`](./infrastructure/database/supabase_schema.sql) in the Supabase SQL Editor once.
 3. In Render, create a Blueprint from this repository and apply `render.yaml`.
 4. Configure `OLLAMA_BASE_URL` and `OLLAMA_CHAT_MODEL` in the API service. The Ollama server must be reachable from Render; for local Docker Compose, Ollama is started automatically.
-5. Add the Render API deploy-hook URL in GitHub repository Actions secrets as `RENDER_DEPLOY_HOOK`.
+5. Add the API's Render URL as the `RENDER_SERVICE_URL` repository variable and the service's deploy-hook URL as the `RENDER_DEPLOY_HOOK` repository secret in GitHub Actions settings.
 6. In GitHub Actions settings, allow workflows to write packages so CI can publish the backend image. Set that package public if direct pulls are needed.
 
 The checked-in Render blueprint selects a free plan for initial smoke deployment. Free instances can sleep; Supabase retains app data and uploaded source files independently of the API container.

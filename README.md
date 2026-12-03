@@ -8,7 +8,7 @@ GitHub Pages hosts the static Next.js frontend at `https://mahammedjawaad6.githu
 
 GitHub Pages hosts only the static frontend. The FastAPI API is configured as a Render service, while Supabase provides authentication, PostgreSQL, and private document storage:
 
-1. In GitHub repository settings, set Pages source to **GitHub Actions**.
+1. In repository **Settings > Pages**, set the source to **GitHub Actions**. If the workflow reports that no Pages site exists, either finish enabling Pages in this setting or add a fine-grained personal access token restricted to this repository with **Pages: write** as the `GH_PAGES_TOKEN` Actions secret. The token is only used to enable Pages when no site exists; never commit or share it.
 2. Run [`infrastructure/database/supabase_schema.sql`](./infrastructure/database/supabase_schema.sql) in the Supabase SQL Editor once.
 3. In Render, create a Blueprint from this repository and apply `render.yaml`.
 4. Configure `OLLAMA_BASE_URL` and `OLLAMA_CHAT_MODEL` in the API service. The Ollama server must be reachable from Render; for local Docker Compose, Ollama is started automatically.

@@ -138,7 +138,8 @@ jobs:
     steps:
       - uses: actions/configure-pages@v5
         with:
-          enablement: true
+          token: ${{ secrets.GH_PAGES_TOKEN || github.token }}
+          enablement: ${{ secrets.GH_PAGES_TOKEN != '' }}
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
